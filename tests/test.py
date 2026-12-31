@@ -1,4 +1,6 @@
 import multiprocessing
+import socket
+import struct
 import time
 import os
 import tempfile
@@ -302,6 +304,34 @@ class TftpyTestCase(unittest.TestCase):
             yield tmpdir
         finally:
             rmtree(tmpdir)
+
+    def testServerSurvivesInvalidBlksize(self):
+        with multiprocessing.Manager() as manager:
+            ready_queue = manager.Queue()
+            server_process = multiprocessing.Process(
+                target=start_tftp_server,
+                args=(self.server_root, self.server_port, ready_queue)
+            )
+            server_process.start()
+
+            try:
+                self.assertEqual(ready_queue.get(timeout=5), "ready")
+                time.sleep(0.5)
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                    for opcode in (1, 2):
+                        request = struct.pack("!H", opcode)
+                        request += b"file\0octet\0blksize\0abc\0"
+                        sock.sendto(request, ("127.0.0.1", self.server_port))
+                        server_process.join(1)
+                        self.assertTrue(server_process.is_alive())
+
+                client = tftpy.TftpClient("127.0.0.1", self.server_port, {})
+                client.upload("after", BytesIO(b"contents"))
+                uploaded = Path(self.server_root) / "after"
+                self.assertEqual(uploaded.read_bytes(), b"contents")
+            finally:
+                server_process.terminate()
+                server_process.join()
 
     def testClientServerUploadNoOptions(self):
         self.clientServerUploadOptions({})

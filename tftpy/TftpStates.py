@@ -64,13 +64,17 @@ class TftpState:
         for option in options:
             if option == "blksize":
                 # Make sure it's valid.
-                if int(options[option]) > MAX_BLKSIZE:
+                try:
+                    size = int(options[option])
+                except ValueError as err:
+                    raise TftpException("Invalid blksize option") from err
+                if size > MAX_BLKSIZE:
                     log.info(
                         "Client requested blksize greater than %d "
                         "setting to maximum" % MAX_BLKSIZE
                     )
                     accepted_options[option] = MAX_BLKSIZE
-                elif int(options[option]) < MIN_BLKSIZE:
+                elif size < MIN_BLKSIZE:
                     log.info(
                         "Client requested blksize less than %d "
                         "setting to minimum" % MIN_BLKSIZE
